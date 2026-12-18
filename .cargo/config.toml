@@ -1,0 +1,24 @@
+# Windows workarounds for rustup's minimal GNU toolchain (no MinGW installed).
+#
+# 1. Build folder outside the project (keeps the project folder small, and
+#    the link command short enough for the bundled gcc).
+#
+# 2. dlltool. The `windows` crates link with raw-dylib, which needs dlltool,
+#    and GNU dlltool needs an assembler the minimal toolchain lacks. We point
+#    rustc at our own replacement (tools/dlltool-shim), built once with:
+#        cargo build -p dlltool-shim --release
+#
+# 3. Linker. The shim writes LLVM-style (short) import libraries, which GNU ld
+#    links incorrectly (the program crashes on its first Windows API call).
+#    LLVM's linker handles them and ships with rustup as rust-lld.
+#
+# With the MSVC toolchain, or a full MinGW-w64 on PATH, delete this file.
+[build]
+target-dir = "C:/Users/PCP/.cache/techno-groovebox/target"
+
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"
+rustflags = [
+    "-C", "linker-flavor=ld.lld",
+    "-C", "dlltool=C:/Users/PCP/.cache/techno-groovebox/target/release/dlltool.exe",
+]

@@ -1,0 +1,11 @@
+[package]
+name = "controller"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+midi-io = { version = "0.1.0", path = "../midi-io" }
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"

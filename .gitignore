@@ -1,0 +1,10 @@
+# Build output. On the author's PC builds go to ~/.cache/techno-groovebox/target
+# (see .cargo/config.toml); elsewhere Cargo uses ./target.
+/target/
+
+# The built app is published on the GitHub Releases page instead of in the code.
+/Techno Groovebox.exe
+/Techno Groovebox (previous).exe
+
+# Temporary files from saving projects.
+*.techno.tmp

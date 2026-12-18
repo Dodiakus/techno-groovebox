@@ -1,0 +1,976 @@
+# Captured from a real DDJ-200 with the app's setup screen (2026-12-18). Used by tests.
+# DDJ-200 controller profile written by ddj-probe (Phase 0 hardware test).
+# kind: button | absolute | absolute14 | relative | unknown | skipped
+
+[device]
+name = "Pioneer DDJ-200"
+input_port = "DDJ-200"
+output_port = "DDJ-200"
+captured_with = "ddj-probe 0.1.0"
+
+[[control]]
+id = "deck1.play"
+label = "Deck 1 (left) PLAY/PAUSE"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 1
+number = 11
+status = "0x90"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.cue"
+label = "Deck 1 (left) CUE"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 1
+number = 12
+status = "0x90"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.sync"
+label = "Deck 1 (left) BEAT SYNC"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 1
+number = 88
+status = "0x90"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.shift"
+label = "Deck 1 (left) SHIFT"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 1
+number = 63
+status = "0x90"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.pad1"
+label = "Deck 1 (left) pad 1"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 0
+status = "0x97"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.pad2"
+label = "Deck 1 (left) pad 2"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 1
+status = "0x97"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.pad3"
+label = "Deck 1 (left) pad 3"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 2
+status = "0x97"
+min = 0
+max = 0
+count = 1
+
+[[control]]
+id = "deck1.pad4"
+label = "Deck 1 (left) pad 4"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 3
+status = "0x97"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.pad5"
+label = "Deck 1 (left) pad 5"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 4
+status = "0x97"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.pad6"
+label = "Deck 1 (left) pad 6"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 5
+status = "0x97"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.pad7"
+label = "Deck 1 (left) pad 7"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 6
+status = "0x97"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.pad8"
+label = "Deck 1 (left) pad 8"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 8
+number = 7
+status = "0x97"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck1.jog_touch"
+label = "Deck 1 (left) jog wheel: touch the top plate"
+expected = "button"
+kind = "absolute"
+notes = [
+    "partial range 63..63: move it end to end next time",
+    "expected button, got absolute",
+]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 35
+status = "0xB0"
+min = 63
+max = 63
+count = 2
+
+[[control]]
+id = "deck1.jog_top"
+label = "Deck 1 (left) jog wheel: turn while touching the top"
+expected = "relative"
+kind = "relative"
+encoding = "offset64"
+notes = ["relative, offset-64: value - 64 = steps (65 = +1, 63 = -1)"]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 33
+status = "0xB0"
+min = 63
+max = 63
+count = 4
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 35
+status = "0xB0"
+min = 62
+max = 65
+count = 1660
+
+[[control]]
+id = "deck1.jog_ring"
+label = "Deck 1 (left) jog wheel: turn the outer ring"
+expected = "relative"
+kind = "relative"
+encoding = "offset64"
+notes = ["relative, offset-64: value - 64 = steps (65 = +1, 63 = -1)"]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 33
+status = "0xB0"
+min = 63
+max = 65
+count = 296
+
+[[control]]
+id = "deck1.tempo"
+label = "Deck 1 (left) TEMPO slider"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 0 = coarse (MSB), CC 32 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 0
+status = "0xB0"
+min = 46
+max = 111
+count = 186
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 32
+status = "0xB0"
+min = 0
+max = 127
+count = 186
+role = "lsb"
+
+[[control]]
+id = "deck2.play"
+label = "Deck 2 (right) PLAY/PAUSE"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 2
+number = 11
+status = "0x91"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.cue"
+label = "Deck 2 (right) CUE"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 2
+number = 12
+status = "0x91"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.sync"
+label = "Deck 2 (right) BEAT SYNC"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 2
+number = 88
+status = "0x91"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.shift"
+label = "Deck 2 (right) SHIFT"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 2
+number = 63
+status = "0x91"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad1"
+label = "Deck 2 (right) pad 1"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 0
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad2"
+label = "Deck 2 (right) pad 2"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 1
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad3"
+label = "Deck 2 (right) pad 3"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 2
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad4"
+label = "Deck 2 (right) pad 4"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 3
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad5"
+label = "Deck 2 (right) pad 5"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 4
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad6"
+label = "Deck 2 (right) pad 6"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 5
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad7"
+label = "Deck 2 (right) pad 7"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 6
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.pad8"
+label = "Deck 2 (right) pad 8"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 10
+number = 7
+status = "0x99"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "deck2.jog_touch"
+label = "Deck 2 (right) jog wheel: touch the top plate"
+expected = "button"
+kind = "absolute"
+notes = [
+    "partial range 65..65: move it end to end next time",
+    "also sends a note (likely the touch sensor)",
+    "expected button, got absolute",
+]
+
+[[control.input]]
+type = "note"
+channel = 2
+number = 54
+status = "0x91"
+min = 0
+max = 127
+count = 2
+role = "touch"
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 33
+status = "0xB1"
+min = 65
+max = 65
+count = 2
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 34
+status = "0xB1"
+min = 65
+max = 65
+count = 1
+
+[[control]]
+id = "deck2.jog_top"
+label = "Deck 2 (right) jog wheel: turn while touching the top"
+expected = "relative"
+kind = "relative"
+encoding = "offset64"
+notes = [
+    "relative, offset-64: value - 64 = steps (65 = +1, 63 = -1)",
+    "also sends a note (likely the touch sensor)",
+]
+
+[[control.input]]
+type = "note"
+channel = 2
+number = 54
+status = "0x91"
+min = 0
+max = 127
+count = 2
+role = "touch"
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 33
+status = "0xB1"
+min = 63
+max = 63
+count = 12
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 34
+status = "0xB1"
+min = 63
+max = 63
+count = 1446
+
+[[control]]
+id = "deck2.jog_ring"
+label = "Deck 2 (right) jog wheel: turn the outer ring"
+expected = "relative"
+kind = "relative"
+encoding = "offset64"
+notes = ["relative, offset-64: value - 64 = steps (65 = +1, 63 = -1)"]
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 33
+status = "0xB1"
+min = 63
+max = 65
+count = 329
+
+[[control]]
+id = "deck2.tempo"
+label = "Deck 2 (right) TEMPO slider"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 0 = coarse (MSB), CC 32 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 0
+status = "0xB1"
+min = 60
+max = 92
+count = 144
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 32
+status = "0xB1"
+min = 0
+max = 127
+count = 144
+role = "lsb"
+
+[[control]]
+id = "ch1.hi"
+label = "Channel 1 HI knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 7 = coarse (MSB), CC 39 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 7
+status = "0xB0"
+min = 26
+max = 73
+count = 127
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 39
+status = "0xB0"
+min = 0
+max = 127
+count = 127
+role = "lsb"
+
+[[control]]
+id = "ch1.mid"
+label = "Channel 1 MID knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 11 = coarse (MSB), CC 43 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 11
+status = "0xB0"
+min = 38
+max = 70
+count = 84
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 43
+status = "0xB0"
+min = 0
+max = 126
+count = 84
+role = "lsb"
+
+[[control]]
+id = "ch1.low"
+label = "Channel 1 LOW knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 15 = coarse (MSB), CC 47 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 15
+status = "0xB0"
+min = 37
+max = 74
+count = 105
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 47
+status = "0xB0"
+min = 0
+max = 125
+count = 105
+role = "lsb"
+
+[[control]]
+id = "ch1.cfx"
+label = "Channel 1 CFX (filter) knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 23 = coarse (MSB), CC 55 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 7
+number = 23
+status = "0xB6"
+min = 27
+max = 81
+count = 123
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 7
+number = 55
+status = "0xB6"
+min = 0
+max = 126
+count = 123
+role = "lsb"
+
+[[control]]
+id = "ch1.fader"
+label = "Channel 1 channel fader"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 19 = coarse (MSB), CC 51 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 19
+status = "0xB0"
+min = 0
+max = 109
+count = 359
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 1
+number = 51
+status = "0xB0"
+min = 0
+max = 127
+count = 359
+role = "lsb"
+
+[[control]]
+id = "ch1.headphone_cue"
+label = "HEADPHONE CUE 1 button"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 1
+number = 84
+status = "0x90"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "ch2.hi"
+label = "Channel 2 HI knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 7 = coarse (MSB), CC 39 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 7
+status = "0xB1"
+min = 37
+max = 107
+count = 176
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 39
+status = "0xB1"
+min = 0
+max = 127
+count = 176
+role = "lsb"
+
+[[control]]
+id = "ch2.mid"
+label = "Channel 2 MID knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 11 = coarse (MSB), CC 43 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 11
+status = "0xB1"
+min = 46
+max = 87
+count = 135
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 43
+status = "0xB1"
+min = 0
+max = 121
+count = 135
+role = "lsb"
+
+[[control]]
+id = "ch2.low"
+label = "Channel 2 LOW knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 15 = coarse (MSB), CC 47 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 15
+status = "0xB1"
+min = 42
+max = 85
+count = 166
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 47
+status = "0xB1"
+min = 0
+max = 127
+count = 166
+role = "lsb"
+
+[[control]]
+id = "ch2.cfx"
+label = "Channel 2 CFX (filter) knob"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 24 = coarse (MSB), CC 56 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 7
+number = 24
+status = "0xB6"
+min = 36
+max = 79
+count = 151
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 7
+number = 56
+status = "0xB6"
+min = 0
+max = 127
+count = 151
+role = "lsb"
+
+[[control]]
+id = "ch2.fader"
+label = "Channel 2 channel fader"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 19 = coarse (MSB), CC 51 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 19
+status = "0xB1"
+min = 0
+max = 127
+count = 1017
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 2
+number = 51
+status = "0xB1"
+min = 0
+max = 127
+count = 1017
+role = "lsb"
+
+[[control]]
+id = "ch2.headphone_cue"
+label = "HEADPHONE CUE 2 button"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 2
+number = 84
+status = "0x91"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "mixer.crossfader"
+label = "Crossfader"
+expected = "absolute"
+kind = "absolute14"
+notes = [
+    "14-bit: CC 31 = coarse (MSB), CC 63 = fine (LSB)",
+    "expected absolute, got absolute14",
+]
+
+[[control.input]]
+type = "cc"
+channel = 7
+number = 31
+status = "0xB6"
+min = 0
+max = 127
+count = 459
+role = "msb"
+
+[[control.input]]
+type = "cc"
+channel = 7
+number = 63
+status = "0xB6"
+min = 0
+max = 127
+count = 459
+role = "lsb"
+
+[[control]]
+id = "mixer.master"
+label = "MASTER button"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 7
+number = 99
+status = "0x96"
+min = 0
+max = 127
+count = 2
+
+[[control]]
+id = "mixer.transition_fx"
+label = "Transition FX button"
+expected = "button"
+kind = "button"
+
+[[control.input]]
+type = "note"
+channel = 7
+number = 89
+status = "0x96"
+min = 0
+max = 127
+count = 2

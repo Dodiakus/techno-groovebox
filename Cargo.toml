@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["crates/midi-io", "crates/ddj-probe", "tools/dlltool-shim", "crates/controller", "crates/engine", "crates/app"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[profile.release]
+debug = false

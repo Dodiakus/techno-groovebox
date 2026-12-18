@@ -1,0 +1,23 @@
+[package]
+name = "techno-groovebox"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+controller = { version = "0.1.0", path = "../controller" }
+cpal = "0.18.2"
+dirs = "7.0.0"
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "clipboard", "accesskit"] }
+engine = { version = "0.1.0", path = "../engine" }
+hound = "3.5.1"
+midi-io = { version = "0.1.0", path = "../midi-io" }
+midir = "0.11.2"
+rfd = "0.18.0"
+rtrb = "0.4.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+toml = "1.2.3"
