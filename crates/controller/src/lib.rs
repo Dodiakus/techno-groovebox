@@ -11,4 +11,4 @@ pub mod specs;
 
 pub use mapping::{Event, Mapper, led_message};
 pub use profile::{Control, Input, Kind, Profile};
-pub use specs::{Classified, Encoding, Spec, classify, ddj200_specs};
+pub use specs::{Classified, Encoding, Spec, classify, ddj200_specs, generic_specs};

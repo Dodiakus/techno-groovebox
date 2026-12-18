@@ -78,6 +78,49 @@ pub fn ddj200_specs() -> Vec<Spec> {
     v
 }
 
+/// Setup steps for any other MIDI controller: the same control ids as the
+/// DDJ-200 (so the app's actions don't change) with plain role names, most
+/// useful first. Every step can be skipped.
+pub fn generic_specs() -> Vec<Spec> {
+    const ENC: &str = "Turn it a few clicks one way, then the other way.";
+    let mut v = Vec::new();
+    let mut add = |id: &str, label: String, how: &'static str, expected: Kind| {
+        v.push(Spec { id: id.to_string(), label, how, expected });
+    };
+    for p in 1..=16 {
+        let (deck, pad) = if p <= 8 { (1, p) } else { (2, p - 8) };
+        add(&format!("deck{deck}.pad{pad}"), format!("Step pad {p}"), PRESS, Kind::Button);
+    }
+    add("deck1.play", "Play / stop button".into(), PRESS, Kind::Button);
+    add("deck1.cue", "Stop button".into(), PRESS, Kind::Button);
+    add("deck1.jog_ring", "Encoder or wheel to choose the track".into(), ENC, Kind::Relative);
+    add("deck2.jog_ring", "Encoder or wheel to choose a sound knob".into(), ENC, Kind::Relative);
+    add("deck2.jog_top", "Encoder or wheel to change the chosen knob".into(), ENC, Kind::Relative);
+    add("ch1.hi", "Sound knob 1".into(), TURN, Kind::Absolute);
+    add("ch1.mid", "Sound knob 2".into(), TURN, Kind::Absolute);
+    add("ch1.low", "Sound knob 3".into(), TURN, Kind::Absolute);
+    add("ch1.cfx", "Track filter knob".into(), TURN, Kind::Absolute);
+    add("ch2.cfx", "Master filter knob".into(), TURN, Kind::Absolute);
+    add("ch2.hi", "Delay amount knob".into(), TURN, Kind::Absolute);
+    add("ch2.mid", "Reverb amount knob".into(), TURN, Kind::Absolute);
+    add("ch2.low", "Master drive knob".into(), TURN, Kind::Absolute);
+    add("ch1.fader", "Drums level fader".into(), SLIDE, Kind::Absolute);
+    add("ch2.fader", "Synths level fader".into(), SLIDE, Kind::Absolute);
+    add("deck1.tempo", "Tempo fader or knob".into(), SLIDE, Kind::Absolute);
+    add("deck2.tempo", "Swing knob".into(), TURN, Kind::Absolute);
+    add("mixer.crossfader", "Pattern A / B fader".into(), SLIDE, Kind::Absolute);
+    add("ch1.headphone_cue", "Previous track button".into(), PRESS, Kind::Button);
+    add("ch2.headphone_cue", "Next track button".into(), PRESS, Kind::Button);
+    add("mixer.master", "Switch pattern A / B button".into(), PRESS, Kind::Button);
+    add("mixer.transition_fx", "Copy pattern button".into(), PRESS, Kind::Button);
+    add("deck2.play", "Mute track button".into(), PRESS, Kind::Button);
+    add("deck2.cue", "Live pads on / off button".into(), PRESS, Kind::Button);
+    add("deck2.sync", "Clear track button".into(), PRESS, Kind::Button);
+    add("deck1.sync", "Tap tempo button".into(), PRESS, Kind::Button);
+    add("deck1.shift", "Shift / function button (hold for extra actions)".into(), PRESS, Kind::Button);
+    v
+}
+
 /// How a relative control (jog wheel, endless encoder) encodes movement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Encoding {
@@ -269,6 +312,12 @@ fn classify_cc(vals: &[u16], expected: Kind, notes: &mut Vec<String>) -> (Kind, 
         notes.push(format!("values {min}..{max} look like positions, not steps"));
         return (Kind::Absolute, None);
     }
+    // An encoder turned both ways in two's complement sends 1s and 127s: a wide
+    // range, but never the values in between that a real knob sweep passes.
+    if let Some(enc @ Encoding::TwosComplement) = relative.filter(|_| vals.len() >= 8) {
+        notes.push(format!("{} (looks like an endless encoder)", enc.note()));
+        return (Kind::Relative, Some(enc));
+    }
     if max - min >= 64 {
         if max - min < 120 {
             notes.push(format!("partial range {min}..{max}: move it end to end next time"));
@@ -363,6 +412,10 @@ mod tests {
         let c = classify(&msgs, Kind::Relative);
         assert_eq!(c.kind, Kind::Relative);
         assert_eq!(c.encoding, Some(Encoding::TwosComplement));
+        // Same encoder where a knob was expected (other controllers, MIDI learn).
+        let c = classify(&msgs, Kind::Absolute);
+        assert_eq!(c.kind, Kind::Relative);
+        assert_eq!(c.encoding, Some(Encoding::TwosComplement));
     }
 
     #[test]
@@ -428,6 +481,20 @@ mod tests {
     fn nothing_useful_is_unknown() {
         let msgs = parse_all(&[&[0xF8], &[0xF0, 0x01, 0xF7]]);
         assert_eq!(classify(&msgs, Kind::Button).kind, Kind::Unknown);
+    }
+
+    #[test]
+    fn generic_steps_use_known_control_ids() {
+        let ddj: Vec<String> = ddj200_specs().into_iter().map(|s| s.id).collect();
+        let generic = generic_specs();
+        let mut ids: Vec<&str> = generic.iter().map(|s| s.id.as_str()).collect();
+        assert!(ids.iter().all(|id| ddj.iter().any(|d| d == id)), "every generic step maps to an app action");
+        ids.sort_unstable();
+        let n = ids.len();
+        ids.dedup();
+        assert_eq!(n, ids.len());
+        assert_eq!(generic[0].label, "Step pad 1");
+        assert_eq!(generic[15].id, "deck2.pad8");
     }
 
     #[test]

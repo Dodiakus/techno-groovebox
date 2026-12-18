@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use controller::{Event, Mapper, Profile, led_message};
+use controller::{Control, Event, Kind, Mapper, Profile, classify, led_message};
 use eframe::egui;
 use engine::{Command, MAX_PARAMS, Project, STEPS, SoundEngine, Step, TRACKS, TrackKind, TrackSound, presets_for};
 use midi_io::MidiMessage;
@@ -62,6 +62,32 @@ impl Motion {
     }
 }
 
+/// "Learn from controller" in progress: collects what the next control sends.
+pub struct Learn {
+    pub target: String,
+    pub label: String,
+    pub button: bool,
+    msgs: Vec<MidiMessage>,
+    last: Option<Instant>,
+    released: bool,
+}
+
+/// The saved setup of a controller (the DDJ-200 setup made by the first
+/// version is picked up from its old file).
+fn load_device_profile(device: &str) -> Option<Profile> {
+    let path = files::device_profile_path(device);
+    if let Ok(p) = Profile::load(&path) {
+        return Some(p);
+    }
+    if device.to_lowercase().contains("ddj-200")
+        && let Ok(p) = Profile::load(&files::legacy_profile_path())
+    {
+        let _ = p.save(&path);
+        return Some(p);
+    }
+    None
+}
+
 pub struct GrooveApp {
     pub project: Project,
     /// The project as last saved / opened (for the "unsaved" star).
@@ -107,15 +133,29 @@ pub struct GrooveApp {
     title: String,
     /// Developer screenshot mode (see `snapshot.rs`); never set in normal use.
     snapshot: Option<crate::snapshot::Snapshot>,
+    /// Device the loaded `profile` belongs to.
+    profile_device: Option<String>,
+    /// MIDI learn in progress.
+    pub learning: Option<Learn>,
+    /// Write controller setups to disk (off in tests).
+    persist_profiles: bool,
 }
 
 impl GrooveApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let ctx = &cc.egui_ctx;
         crate::ui::apply_theme(ctx);
-        let project = files::load_project(&files::autosave_path()).unwrap_or_else(|_| Project::starter());
-        let profile = Profile::load(&files::profile_path()).ok();
-        let mut app = Self::build(ctx, project, profile, presets::load());
+        // TG_SNAPSHOT_STARTER=1 (pictures for the README): the song a new user sees.
+        let starter = std::env::var_os("TG_SNAPSHOT").is_some() && std::env::var("TG_SNAPSHOT_STARTER").is_ok_and(|v| v == "1");
+        let project = if starter {
+            Project::starter()
+        } else {
+            files::load_project(&files::autosave_path()).unwrap_or_else(|_| Project::starter())
+        };
+        // The controller's setup is loaded when it connects (see `sync_profile`).
+        let mut app = Self::build(ctx, project, None, presets::load());
+        app.link.set_preferred(files::Settings::load().midi_device);
+        app.persist_profiles = true;
         app.snapshot = crate::snapshot::Snapshot::from_env();
         if let Some(t) = app.snapshot.as_ref().and_then(|s| s.track) {
             app.select_track(t);
@@ -125,6 +165,23 @@ impl GrooveApp {
         }
         if let Some(page) = app.snapshot.as_ref().and_then(|s| s.manual) {
             app.open_manual(crate::manual::Page::from_index(page));
+        }
+        if app.snapshot.is_some() {
+            // Pictures show the DDJ-200 setup (read only) instead of the "not set up" banner.
+            app.profile = Profile::load(&files::device_profile_path("DDJ-200"))
+                .or_else(|_| Profile::load(&files::legacy_profile_path()))
+                .ok();
+            if app.snapshot.as_ref().is_some_and(|s| s.learn) {
+                let cutoff = engine::sound::synth::CUTOFF;
+                app.learning = Some(Learn {
+                    target: format!("t{}.p{cutoff}", app.selected),
+                    label: format!("{} Cutoff", engine::TrackKind::ALL[app.selected].name()),
+                    button: false,
+                    msgs: Vec::new(),
+                    last: None,
+                    released: false,
+                });
+            }
         }
         app.restart_audio();
         if app.snapshot.as_ref().is_some_and(|s| s.play) {
@@ -154,7 +211,10 @@ impl GrooveApp {
             live: false,
             audio: None,
             audio_error: None,
-            link: ControllerLink::new(ctx.clone()),
+            link: ControllerLink::new(ctx.clone(), None),
+            profile_device: None,
+            learning: None,
+            persist_profiles: false,
             profile,
             mapper,
             wizard: None,
@@ -497,6 +557,15 @@ impl GrooveApp {
             self.log_midi(format!("{msg}"));
             return;
         }
+        if let Some(l) = &mut self.learning {
+            if msg.signature().is_some() {
+                l.released |= msg.is_note_release() || matches!(msg, MidiMessage::ControlChange { value: 0, .. });
+                l.msgs.push(msg);
+                l.last = Some(Instant::now());
+            }
+            self.log_midi(format!("{msg:<34} -> (learning)"));
+            return;
+        }
         let mapped = self.mapper.handle(&msg).map(|(id, ev)| (id.to_string(), ev));
         match mapped {
             Some((id, ev)) => {
@@ -516,6 +585,11 @@ impl GrooveApp {
 
     /// What every DDJ-200 control does (see `ui::CONTROL_HELP`).
     fn on_control(&mut self, id: &str, ev: Event) {
+        if let Some(target) = id.strip_prefix("learn:") {
+            let target = target.to_string();
+            self.apply_learned(&target, ev);
+            return;
+        }
         if let Some((deck, pad)) = pad_of(id) {
             if ev == Event::Press {
                 if self.live {
@@ -529,6 +603,11 @@ impl GrooveApp {
             return;
         }
         let sel = self.selected;
+        // An endless encoder on a knob role (other controllers): turn its steps into a position.
+        let ev = match (ev, self.knob_now(id)) {
+            (Event::Delta(d), Some(now)) => Event::Value((now + d as f32 * KNOB_STEP * 2.0).clamp(0.0, 1.0)),
+            _ => ev,
+        };
         match (id, ev) {
             ("deck1.play", Event::Press) => self.toggle_play(),
             ("deck1.cue", Event::Press) => self.stop(),
@@ -616,6 +695,27 @@ impl GrooveApp {
         }
     }
 
+    /// Where a knob / fader role stands now (0..1), for controls that send steps.
+    fn knob_now(&self, id: &str) -> Option<f32> {
+        let s = self.project.sound(self.selected);
+        let m = &self.project.master;
+        Some(match id {
+            "deck1.tempo" => (self.project.bpm - 110.0) / 40.0,
+            "deck2.tempo" => (self.project.swing - 0.5) / 0.25,
+            "ch1.hi" => s.params[s.engine.macros()[0]],
+            "ch1.mid" => s.params[s.engine.macros()[1]],
+            "ch1.low" => s.params[s.engine.macros()[2]],
+            "ch1.cfx" => (s.filter + 1.0) / 2.0,
+            "ch2.cfx" => (m.filter + 1.0) / 2.0,
+            "ch2.hi" => m.delay_level,
+            "ch2.mid" => m.reverb_level,
+            "ch2.low" => m.drive,
+            "ch1.fader" => m.drums,
+            "ch2.fader" => m.synths,
+            _ => return None,
+        })
+    }
+
     /// Pads show the selected track's steps (the playhead blinks); in live
     /// mode every pad is lit. PLAY / CUE / right PLAY show state.
     fn update_leds(&mut self) {
@@ -625,7 +725,7 @@ impl GrooveApp {
             self.leds.clear(); // resend everything after (re)connecting
         }
         let (Some(profile), true) = (&self.profile, connected) else { return };
-        if self.wizard.is_some() {
+        if self.wizard.is_some() || !profile.device.lights_on() {
             return;
         }
         let playing = self.playing();
@@ -657,9 +757,10 @@ impl GrooveApp {
     }
 
     pub fn start_wizard(&mut self) {
-        let port = self.link.name().unwrap_or("DDJ-200").to_string();
+        let port = self.link.name().or(self.profile_device.as_deref()).unwrap_or("Controller").to_string();
         self.wizard = Some(Wizard::new(&port));
         self.live = false;
+        self.learning = None;
     }
 
     pub fn cancel_wizard(&mut self) {
@@ -669,16 +770,233 @@ impl GrooveApp {
 
     pub fn finish_wizard(&mut self) {
         let Some(w) = self.wizard.take() else { return };
+        let device = w.profile.device.input_port.clone();
         let mut profile = w.profile;
         profile.device.output_port = self.link.name().map(str::to_string);
+        // Keep the controls linked with "Learn" and the lights choice.
+        if let Some(old) = &self.profile {
+            profile.device.lights = old.device.lights;
+            for c in old.controls.iter().filter(|c| c.id.starts_with("learn:")) {
+                profile.upsert(c.clone());
+            }
+        }
         let count = Mapper::new(&profile).len();
-        match profile.save(&files::profile_path()) {
-            Ok(()) => self.notify(format!("Controller set up: {count} controls mapped")),
-            Err(e) => self.notify(format!("Could not save the controller setup: {e:#}")),
+        self.store_profile(&device, profile);
+        self.notify(format!("{device} set up: {count} controls mapped"));
+    }
+
+    /// Save a controller setup and start using it.
+    fn store_profile(&mut self, device: &str, profile: Profile) {
+        if self.persist_profiles && let Err(e) = profile.save(&files::device_profile_path(device)) {
+            self.notify(format!("Could not save the controller setup: {e:#}"));
         }
         self.mapper = Mapper::new(&profile);
         self.profile = Some(profile);
+        self.profile_device = Some(device.to_string());
         self.leds.clear();
+    }
+
+    /// Load the setup of the connected controller when it changes.
+    fn sync_profile(&mut self) {
+        let Some(name) = self.link.name().map(str::to_string) else { return };
+        if self.profile_device.as_deref() == Some(name.as_str()) {
+            return;
+        }
+        self.profile = load_device_profile(&name);
+        self.mapper = self.profile.as_ref().map(Mapper::new).unwrap_or_default();
+        self.profile_device = Some(name);
+        self.leds.clear();
+        self.learning = None;
+    }
+
+    /// Pick the MIDI device to use (None = automatic: first Pioneer DDJ). Remembered.
+    pub fn choose_device(&mut self, port: Option<String>) {
+        self.link.set_preferred(port.clone());
+        files::Settings { midi_device: port }.save();
+        self.profile = None;
+        self.profile_device = None;
+        self.mapper = Mapper::default();
+        self.learning = None;
+    }
+
+    /// Turn the controller's lights on or off (saved with its setup).
+    pub fn set_lights(&mut self, on: bool) {
+        let (Some(mut profile), Some(device)) = (self.profile.clone(), self.profile_device.clone()) else { return };
+        if !on {
+            let off: Vec<[u8; 3]> =
+                self.leds.iter().filter(|(_, lit)| **lit).filter_map(|(id, _)| led_message(&profile, id, false)).collect();
+            for m in off {
+                self.link.send(&m);
+            }
+        }
+        profile.device.lights = Some(on);
+        self.store_profile(&device, profile);
+    }
+
+    // ---- MIDI learn ---------------------------------------------------------
+
+    /// Wait for the next control moved on the controller and link it to `target`.
+    pub fn start_learn(&mut self, target: &str, label: &str, button: bool) {
+        if !self.link.connected() {
+            self.notify("Connect a controller first (status bar)");
+            return;
+        }
+        self.learning = Some(Learn {
+            target: target.to_string(),
+            label: label.to_string(),
+            button,
+            msgs: Vec::new(),
+            last: None,
+            released: false,
+        });
+    }
+
+    pub fn cancel_learn(&mut self) {
+        self.learning = None;
+    }
+
+    pub fn is_learned(&self, target: &str) -> bool {
+        let id = format!("learn:{target}");
+        self.profile.as_ref().is_some_and(|p| p.controls.iter().any(|c| c.id == id))
+    }
+
+    pub fn forget_learn(&mut self, target: &str) {
+        let (Some(mut profile), Some(device)) = (self.profile.clone(), self.profile_device.clone()) else { return };
+        let id = format!("learn:{target}");
+        profile.controls.retain(|c| c.id != id);
+        self.store_profile(&device, profile);
+        self.notify("Controller link removed");
+    }
+
+    /// Finish learning once the control has been still for a moment.
+    fn tick_learn(&mut self, now: Instant) {
+        let Some(l) = &self.learning else { return };
+        let Some(last) = l.last else { return };
+        let quiet = if l.button && l.released { 250 } else { 700 };
+        if now.saturating_duration_since(last) >= Duration::from_millis(quiet) {
+            self.finish_learn();
+        }
+    }
+
+    fn finish_learn(&mut self) {
+        let Some(l) = self.learning.take() else { return };
+        let expected = if l.button { Kind::Button } else { Kind::Absolute };
+        let c = classify(&l.msgs, expected);
+        if matches!(c.kind, Kind::Unknown | Kind::Skipped) || c.inputs.is_empty() {
+            self.notify(format!("Nothing to link for {}. Try again.", l.label));
+            return;
+        }
+        let device = self.link.name().or(self.profile_device.as_deref()).unwrap_or("Controller").to_string();
+        let mut profile = self.profile.clone().unwrap_or_else(|| {
+            let mut p = Profile::new(&device);
+            p.device.input_port = device.clone();
+            p
+        });
+        // The new link takes over its messages from any other control.
+        let sigs: Vec<_> = c.inputs.iter().filter_map(|i| i.signature()).collect();
+        for other in &mut profile.controls {
+            other.inputs.retain(|i| i.signature().is_none_or(|s| !sigs.contains(&s)));
+        }
+        profile.upsert(Control {
+            id: format!("learn:{}", l.target),
+            label: l.label.clone(),
+            expected,
+            kind: c.kind,
+            inputs: c.inputs,
+            led: Some(false),
+            encoding: c.encoding.map(|e| e.as_str().to_string()),
+            notes: c.notes,
+        });
+        self.store_profile(&device, profile);
+        self.notify(format!("Linked {} to your controller", l.label));
+    }
+
+    /// A control linked with "Learn" moved.
+    fn apply_learned(&mut self, target: &str, ev: Event) {
+        let step = |v: &mut f32, ev: Event, bipolar: bool| {
+            let (lo, hi) = if bipolar { (-1.0, 1.0) } else { (0.0, 1.0) };
+            match ev {
+                Event::Value(x) => *v = if bipolar { self::bipolar(x) } else { x },
+                Event::Delta(d) => *v = (*v + d as f32 * KNOB_STEP * (hi - lo)).clamp(lo, hi),
+                _ => {}
+            }
+        };
+        if let Some(t) = target.strip_prefix("track.").and_then(|t| t.parse::<usize>().ok()) {
+            if ev == Event::Press {
+                self.select_track(t);
+            }
+            return;
+        }
+        for (prefix, solo) in [("mute.", false), ("solo.", true)] {
+            if let Some(t) = target.strip_prefix(prefix).and_then(|t| t.parse::<usize>().ok()) {
+                if ev == Event::Press && t < TRACKS {
+                    let flag = if solo { &mut self.project.solos[t] } else { &mut self.project.mutes[t] };
+                    *flag = !*flag;
+                }
+                return;
+            }
+        }
+        match target {
+            "transport.play" if ev == Event::Press => self.toggle_play(),
+            "pattern.a" if ev == Event::Press => self.project.active_pattern = 0,
+            "pattern.b" if ev == Event::Press => self.project.active_pattern = 1,
+            "live" if ev == Event::Press => self.live = !self.live,
+            "swing" => {
+                let mut v = (self.project.swing - 0.5) / 0.25;
+                step(&mut v, ev, false);
+                self.project.swing = 0.5 + v * 0.25;
+            }
+            "tempo" => {
+                let mut v = (self.project.bpm - 60.0) / 140.0;
+                step(&mut v, ev, false);
+                self.project.bpm = ((60.0 + v * 140.0) * 10.0).round() / 10.0;
+            }
+            _ => {
+                if let Some((value, bipolar)) = self.learn_value(target) {
+                    step(value, ev, bipolar);
+                }
+            }
+        }
+    }
+
+    /// The knob value behind a learn target, and whether it is bipolar.
+    fn learn_value(&mut self, target: &str) -> Option<(&mut f32, bool)> {
+        // "t3.p5" = knob 5 of track 3's sound; "t3.level" = its Track knobs.
+        let track = target
+            .strip_prefix('t')
+            .and_then(|rest| rest.split_once('.'))
+            .and_then(|(t, field)| Some((t.parse::<usize>().ok().filter(|t| *t < TRACKS)?, field)));
+        if let Some((t, field)) = track {
+            let s = self.project.sound_mut(t);
+            if let Some(i) = field.strip_prefix('p').and_then(|i| i.parse::<usize>().ok()) {
+                return (i < s.engine.params().len()).then(move || (&mut s.params[i], false));
+            }
+            return match field {
+                "level" => Some((&mut s.level, false)),
+                "pan" => Some((&mut s.pan, true)),
+                "drive" => Some((&mut s.drive, false)),
+                "filter" => Some((&mut s.filter, true)),
+                "delay" => Some((&mut s.delay, false)),
+                "reverb" => Some((&mut s.reverb, false)),
+                _ => None,
+            };
+        }
+        let m = &mut self.project.master;
+        match target.strip_prefix("master.")? {
+            "volume" => Some((&mut m.volume, false)),
+            "drive" => Some((&mut m.drive, false)),
+            "filter" => Some((&mut m.filter, true)),
+            "drums" => Some((&mut m.drums, false)),
+            "synths" => Some((&mut m.synths, false)),
+            "delay_time" => Some((&mut m.delay_time, false)),
+            "delay_feedback" => Some((&mut m.delay_feedback, false)),
+            "delay_tone" => Some((&mut m.delay_tone, false)),
+            "delay_level" => Some((&mut m.delay_level, false)),
+            "reverb_size" => Some((&mut m.reverb_size, false)),
+            "reverb_damp" => Some((&mut m.reverb_damp, false)),
+            "reverb_level" => Some((&mut m.reverb_level, false)),
+            _ => None,
+        }
     }
 
     // ---- audio --------------------------------------------------------------
@@ -864,8 +1182,13 @@ impl eframe::App for GrooveApp {
         // Screenshot runs leave the controller alone (it may be in use by the real app).
         if self.snapshot.is_none() {
             self.link.poll();
+            self.sync_profile();
         }
         self.handle_midi();
+        self.tick_learn(Instant::now());
+        if self.learning.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
         if let Some(w) = &mut self.wizard {
             w.tick();
         }
@@ -961,6 +1284,92 @@ mod tests {
 
     fn test_app() -> GrooveApp {
         GrooveApp::build(&egui::Context::default(), Project::starter(), None, Vec::new())
+    }
+
+    /// Start learning without a connected controller (tests only).
+    fn learn(app: &mut GrooveApp, target: &str, button: bool) {
+        app.learning = Some(Learn {
+            target: target.into(),
+            label: target.into(),
+            button,
+            msgs: Vec::new(),
+            last: None,
+            released: false,
+        });
+    }
+
+    fn finish(app: &mut GrooveApp) {
+        app.tick_learn(Instant::now() + Duration::from_secs(2));
+        assert!(app.learning.is_none(), "learning finished");
+    }
+
+    #[test]
+    fn learned_knob_controls_that_knob() {
+        let mut app = test_app();
+        let cutoff = engine::sound::synth::CUTOFF;
+        let target = format!("t{BASS}.p{cutoff}");
+        let before = app.project.sound(BASS).params[cutoff];
+        learn(&mut app, &target, false);
+        for v in [10u8, 40, 80, 120] {
+            app.handle_message(&[0xB0, 21, v]);
+        }
+        assert_eq!(app.project.sound(BASS).params[cutoff], before, "nothing moved while learning");
+        finish(&mut app);
+        assert!(app.is_learned(&target));
+        app.handle_message(&[0xB0, 21, 127]);
+        assert_eq!(app.project.sound(BASS).params[cutoff], 1.0);
+        app.handle_message(&[0xB0, 21, 0]);
+        assert_eq!(app.project.sound(BASS).params[cutoff], 0.0);
+
+        app.forget_learn(&target);
+        assert!(!app.is_learned(&target));
+        app.handle_message(&[0xB0, 21, 127]);
+        assert_eq!(app.project.sound(BASS).params[cutoff], 0.0, "link removed");
+    }
+
+    #[test]
+    fn learned_button_takes_over_its_message() {
+        let mut app = test_app();
+        // A setup where the pad already starts / stops playback.
+        learn(&mut app, "transport.play", true);
+        app.handle_message(&[0x90, 36, 100]);
+        app.handle_message(&[0x80, 36, 0]);
+        finish(&mut app);
+        learn(&mut app, "mute.2", true);
+        app.handle_message(&[0x90, 36, 100]);
+        app.handle_message(&[0x80, 36, 0]);
+        finish(&mut app);
+        let p = app.profile.as_ref().unwrap();
+        let play = p.controls.iter().find(|c| c.id == "learn:transport.play").unwrap();
+        assert!(play.inputs.is_empty(), "the newer link owns the pad");
+        assert!(!app.project.mutes[2]);
+        app.handle_message(&[0x90, 36, 100]);
+        assert!(app.project.mutes[2]);
+    }
+
+    #[test]
+    fn nothing_moved_means_nothing_linked() {
+        let mut app = test_app();
+        learn(&mut app, "swing", false);
+        app.handle_message(&[0xF8]); // clock only
+        app.tick_learn(Instant::now() + Duration::from_secs(2));
+        assert!(app.learning.is_some(), "still waiting: no control moved yet");
+        app.cancel_learn();
+        assert!(app.profile.is_none());
+    }
+
+    #[test]
+    fn encoders_turn_knob_roles() {
+        let mut app = test_app();
+        app.select_track(BASS);
+        let slot = app.sound().engine.macros()[0];
+        let before = app.sound().params[slot];
+        app.on_control("ch1.hi", Event::Delta(10));
+        let after = app.sound().params[slot];
+        assert!((after - (before + 10.0 * KNOB_STEP * 2.0).min(1.0)).abs() < 1e-6, "{before} -> {after}");
+        let bpm = app.project.bpm;
+        app.on_control("deck1.tempo", Event::Delta(-5));
+        assert!(app.project.bpm < bpm);
     }
 
     #[test]

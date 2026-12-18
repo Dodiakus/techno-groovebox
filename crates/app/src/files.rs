@@ -160,8 +160,53 @@ pub fn app_dir() -> PathBuf {
     dir
 }
 
-pub fn profile_path() -> PathBuf {
+/// The setup made by the first version (DDJ-200 only).
+pub fn legacy_profile_path() -> PathBuf {
     app_dir().join("ddj200.toml")
+}
+
+/// Setup file for one controller: %APPDATA%\TechnoGroovebox\controllers\<name>.toml
+pub fn device_profile_path(device: &str) -> PathBuf {
+    let dir = app_dir().join("controllers");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join(format!("{}.toml", file_safe(device)))
+}
+
+/// A device name turned into a safe file name ("MPD218 (2)" -> "MPD218_2").
+pub fn file_safe(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .collect::<String>()
+        .split('_')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
+    if s.is_empty() { "controller".into() } else { s }
+}
+
+/// Small app settings kept between runs.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Settings {
+    /// MIDI input the user picked; None = automatic (first Pioneer DDJ).
+    #[serde(default)]
+    pub midi_device: Option<String>,
+}
+
+impl Settings {
+    fn path() -> PathBuf {
+        app_dir().join("settings.json")
+    }
+
+    pub fn load() -> Self {
+        std::fs::read_to_string(Self::path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        if let Ok(text) = serde_json::to_string_pretty(self) {
+            let _ = std::fs::write(Self::path(), text);
+        }
+    }
 }
 
 pub fn autosave_path() -> PathBuf {
@@ -319,6 +364,14 @@ mod tests {
         let path3 = temp("v3.techno");
         save_project(&path3, &p).unwrap();
         assert_eq!(load_project(&path3).unwrap(), p);
+    }
+
+    #[test]
+    fn device_names_become_safe_file_names() {
+        assert_eq!(file_safe("DDJ-200"), "DDJ-200");
+        assert_eq!(file_safe("MPD218 (2)"), "MPD218_2");
+        assert_eq!(file_safe("Launchpad Mini MK3 [MIDI]"), "Launchpad_Mini_MK3_MIDI");
+        assert_eq!(file_safe("???"), "controller");
     }
 
     #[test]

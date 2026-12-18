@@ -110,21 +110,24 @@ fn top_bar(app: &mut GrooveApp, ui: &mut egui::Ui) {
         let playing = app.playing();
         let phase = app.audio.as_ref().map(|a| a.status.phase()).unwrap_or(0.0);
         let pulse = if playing { (1.0 - (phase % 4.0) / 4.0).powi(3) } else { 0.0 };
-        if play_button(ui, playing, pulse).on_hover_text("Play / stop (space bar, PLAY on the left deck)").clicked() {
+        let play = play_button(ui, playing, pulse).on_hover_text("Play / stop (space bar, PLAY on the left deck)");
+        if play.clicked() {
             app.toggle_play();
         }
+        learn_menu(app, &play, "transport.play", "Play / stop", true);
         ui.add_space(6.0);
 
         ui.vertical(|ui| {
             small_caption(ui, "TEMPO");
             ui.horizontal(|ui| {
-                ui.add(
+                let tempo = ui.add(
                     egui::DragValue::new(&mut app.project.bpm)
                         .range(60.0..=200.0)
                         .speed(0.2)
                         .fixed_decimals(1)
                         .suffix(" BPM"),
                 );
+                learn_menu(app, &tempo, "tempo", "Tempo (60-200 BPM)", false);
                 if ui.small_button("Tap").on_hover_text("Click in time (or SYNC on the left deck)").clicked() {
                     app.tap_tempo();
                 }
@@ -132,18 +135,23 @@ fn top_bar(app: &mut GrooveApp, ui: &mut egui::Ui) {
         });
         let mut swing = (app.project.swing - 0.5) / 0.25;
         let k = Knob::new("Swing", format!("{:.0}%", app.project.swing * 100.0), ACCENT).size(30.0);
-        if knob(ui, &mut swing, k).changed() {
+        let sresp = knob(ui, &mut swing, k);
+        if sresp.changed() {
             app.project.swing = 0.5 + swing * 0.25;
         }
+        learn_menu(app, &sresp, "swing", "Swing", false);
 
         ui.separator();
         ui.vertical(|ui| {
             small_caption(ui, "PATTERN");
             ui.horizontal(|ui| {
                 for i in 0..2 {
-                    if pill(ui, app.project.active_pattern == i, pattern_name(i), ACCENT, 36.0).clicked() {
+                    let presp = pill(ui, app.project.active_pattern == i, pattern_name(i), ACCENT, 36.0);
+                    if presp.clicked() {
                         app.project.active_pattern = i;
                     }
+                    let id = if i == 0 { "pattern.a" } else { "pattern.b" };
+                    learn_menu(app, &presp, id, &format!("Pattern {}", pattern_name(i)), true);
                 }
                 if ui.small_button("Copy").on_hover_text("Copy this pattern into the other slot").clicked() {
                     app.copy_pattern();
@@ -151,12 +159,11 @@ fn top_bar(app: &mut GrooveApp, ui: &mut egui::Ui) {
             });
         });
         ui.separator();
-        if pill(ui, app.live, "LIVE PADS", RED, 96.0)
-            .on_hover_text("Pads play sounds instead of switching steps; hits are recorded while playing (CUE on the right deck)")
-            .clicked()
-        {
+        let live = pill(ui, app.live, "LIVE PADS", RED, 96.0).on_hover_text("Pads play sounds instead of switching steps; hits are recorded while playing (CUE on the right deck)");
+        if live.clicked() {
             app.live = !app.live;
         }
+        learn_menu(app, &live, "live", "Live pads on / off", true);
         ui.add_space(6.0);
         scope(ui, vec2(190.0, 46.0), &app.motion.scope, ACCENT).on_hover_text("Output waveform");
 
@@ -207,14 +214,14 @@ fn status_bar(app: &mut GrooveApp, ui: &mut egui::Ui) {
             }
         }
         ui.separator();
-        match app.link.name() {
-            Some(name) => {
-                ui.colored_label(GREEN, format!("{name} connected"));
-            }
-            None => {
-                ui.colored_label(TEXT_DIM, "DDJ-200 not connected");
-            }
-        }
+        let device = match (app.link.name(), app.link.preferred()) {
+            (Some(name), _) => RichText::new(format!("{name} connected")).color(GREEN),
+            (None, Some(p)) => RichText::new(format!("{p}: not connected")).color(TEXT_DIM),
+            (None, None) => RichText::new("No controller connected").color(TEXT_DIM),
+        };
+        ui.menu_button(device, |ui| device_menu(app, ui))
+            .response
+            .on_hover_text("Choose which MIDI controller to use");
         if let Some(e) = app.link.error.clone() {
             ui.colored_label(AMBER, e);
         }
@@ -238,16 +245,97 @@ fn status_bar(app: &mut GrooveApp, ui: &mut egui::Ui) {
     });
 }
 
+/// Status bar menu: which MIDI device to use, and its lights.
+fn device_menu(app: &mut GrooveApp, ui: &mut egui::Ui) {
+    ui.set_min_width(260.0);
+    ui.label(RichText::new("MIDI controller").strong());
+    let preferred = app.link.preferred().map(str::to_string);
+    if ui.radio(preferred.is_none(), "Automatic (finds a Pioneer DDJ)").clicked() {
+        if preferred.is_some() {
+            app.choose_device(None);
+        }
+        ui.close();
+    }
+    let ports = app.link.ports().to_vec();
+    if ports.is_empty() {
+        ui.label(RichText::new("No MIDI devices found. Plug one in and wait a moment.").color(TEXT_DIM));
+    }
+    for p in ports {
+        let on = preferred.as_deref() == Some(p.as_str());
+        if ui.radio(on, p.as_str()).clicked() {
+            if !on {
+                app.choose_device(Some(p));
+            }
+            ui.close();
+        }
+    }
+    if let Some(on) = app.profile.as_ref().map(|p| p.device.lights_on()) {
+        ui.separator();
+        let mut lights = on;
+        if ui
+            .checkbox(&mut lights, "Light up pads and buttons")
+            .on_hover_text("Turn off if your controller's lights flicker or show the wrong things")
+            .changed()
+        {
+            app.set_lights(lights);
+        }
+    }
+    ui.separator();
+    ui.label(RichText::new("Tip: right-click any knob or button in the app to link it to your controller.").small().color(TEXT_DIM));
+}
+
+/// Right-click menu on anything a controller knob or button can be linked to.
+pub fn learn_menu(app: &mut GrooveApp, resp: &egui::Response, target: &str, label: &str, button: bool) {
+    resp.context_menu(|ui| {
+        ui.label(RichText::new(label).strong());
+        let what = if button { "press a button" } else { "turn a knob or move a fader" };
+        if ui.button("Learn from controller").on_hover_text(format!("Then {what} on your controller")).clicked() {
+            app.start_learn(target, label, button);
+            ui.close();
+        }
+        if app.is_learned(target) && ui.button("Forget controller link").clicked() {
+            app.forget_learn(target);
+            ui.close();
+        }
+    });
+}
+
+/// Shown while waiting for a control to link.
+fn learn_banner(app: &mut GrooveApp, ui: &mut egui::Ui, now: f64) {
+    let Some(l) = &app.learning else { return };
+    let what = if l.button { "Press the button" } else { "Turn the knob or move the fader" };
+    let text = format!("{what} on your controller to link it to {}", l.label);
+    let glow = ((now * 3.0).sin() * 0.5 + 0.5) as f32;
+    let mut cancel = false;
+    Frame::new()
+        .fill(mix(Color32::from_rgb(28, 40, 70), ACCENT, 0.15 + glow * 0.15))
+        .corner_radius(10)
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("LEARN").strong().color(ACCENT));
+                ui.label(RichText::new(text).color(Color32::WHITE));
+                cancel = ui.button("Cancel").clicked();
+            });
+        });
+    if cancel || ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.cancel_learn();
+    }
+    ui.add_space(8.0);
+}
+
 // ---- main view: grid + sound designer ----------------------------------------
 
 fn main_view(app: &mut GrooveApp, ui: &mut egui::Ui, now: f64) {
-    if app.profile.is_none() {
+    learn_banner(app, ui, now);
+    if app.profile.is_none() && app.learning.is_none() {
+        let name = app.link.name().unwrap_or("controller").to_string();
         Frame::new().fill(Color32::from_rgb(52, 40, 18)).corner_radius(10).inner_margin(Margin::symmetric(12, 8)).show(
             ui,
             |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Your DDJ-200 isn't set up yet.").color(AMBER).strong());
-                    ui.label("Two minutes: the app learns every button, pad and knob.");
+                    ui.label(RichText::new(format!("Your {name} isn't set up yet.")).color(AMBER).strong());
+                    ui.label("A few minutes: the app learns its buttons, pads and knobs.");
                     if ui.button("Set up controller").clicked() {
                         app.start_wizard();
                     }
@@ -372,19 +460,25 @@ fn grid(app: &mut GrooveApp, ui: &mut egui::Ui, now: f64) {
         if resp.clicked() {
             app.select_track(t);
         }
+        let name = TrackKind::ALL[t].name();
+        learn_menu(app, &resp, &format!("track.{t}"), &format!("Select {name}"), true);
 
         // Mute / solo.
         let mx = area.left() + name_w + gap;
         let mute_rect = Rect::from_min_size(egui::pos2(mx, y), vec2(toggle_w, row_h));
         let solo_rect = Rect::from_min_size(egui::pos2(mx + toggle_w + gap, y), vec2(toggle_w, row_h));
         let muted = app.project.mutes[t];
-        if mini_toggle(ui, mute_rect, Id::unique(("mute", t)), muted, "M", AMBER).on_hover_text("Mute").clicked() {
+        let mresp = mini_toggle(ui, mute_rect, Id::unique(("mute", t)), muted, "M", AMBER).on_hover_text("Mute");
+        if mresp.clicked() {
             app.project.mutes[t] = !muted;
         }
+        learn_menu(app, &mresp, &format!("mute.{t}"), &format!("Mute {name}"), true);
         let solo = app.project.solos[t];
-        if mini_toggle(ui, solo_rect, Id::unique(("solo", t)), solo, "S", ACCENT).on_hover_text("Solo").clicked() {
+        let sresp = mini_toggle(ui, solo_rect, Id::unique(("solo", t)), solo, "S", ACCENT).on_hover_text("Solo");
+        if sresp.clicked() {
             app.project.solos[t] = !solo;
         }
+        learn_menu(app, &sresp, &format!("solo.{t}"), &format!("Solo {name}"), true);
         let meter_rect =
             Rect::from_min_size(egui::pos2(mx + 2.0 * (toggle_w + gap), y + 2.0), vec2(meter_w, row_h - 4.0));
         vmeter(ui.painter(), meter_rect, (app.motion.meters[t] * 1.3).min(1.0));
@@ -546,6 +640,8 @@ fn param_group(app: &mut GrooveApp, ui: &mut egui::Ui, group: &'static str, now:
                     app.project.sound_mut(sel).params[i] = v;
                 }
                 track_knob_response(app, &resp, i);
+                let label = format!("{} {}", TrackKind::ALL[sel].name(), spec.name);
+                learn_menu(app, &resp, &format!("t{sel}.p{i}"), &label, false);
             }
             if engine == SoundEngine::Synth && group == "Envelope" {
                 let p = &app.project.sound(sel).params;
@@ -569,6 +665,10 @@ fn param_group(app: &mut GrooveApp, ui: &mut egui::Ui, group: &'static str, now:
     });
 }
 
+/// Learn ids and names of the Track knobs, in order.
+const TRACK_KNOB_FIELDS: [(&str, &str); TRACK_KNOBS] =
+    [("level", "Level"), ("pan", "Pan"), ("drive", "Drive"), ("filter", "Filter"), ("delay", "Delay"), ("reverb", "Reverb")];
+
 fn track_group(app: &mut GrooveApp, ui: &mut egui::Ui) {
     let color = TRACK_COLORS[app.selected];
     let base = app.sound().engine.params().len();
@@ -591,6 +691,10 @@ fn track_group(app: &mut GrooveApp, ui: &mut egui::Ui) {
                 };
                 let resp = knob(ui, value, k.focused(focus == base + j));
                 track_knob_response(app, &resp, base + j);
+                let sel = app.selected;
+                let (field, name) = TRACK_KNOB_FIELDS[j];
+                let label = format!("{} {name}", TrackKind::ALL[sel].name());
+                learn_menu(app, &resp, &format!("t{sel}.{field}"), &label, false);
             }
         });
     });
@@ -806,42 +910,46 @@ fn master_panel(app: &mut GrooveApp, ui: &mut egui::Ui) {
     hmeter(p, Rect::from_min_size(rect.min + vec2(0.0, half + 2.0), vec2(rect.width(), half)), app.motion.out[1]);
     ui.add_space(6.0);
 
+    let mut links: Vec<(egui::Response, &str, &str)> = Vec::new();
     let m = &mut app.project.master;
     let c = ACCENT;
     section(ui, "OUTPUT");
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let (vol, drive, filt) = (m.volume, m.drive, m.filter);
-        knob(ui, &mut m.volume, Knob::new("Volume", pct(vol), c).default(0.8));
-        knob(ui, &mut m.drive, Knob::new("Drive", pct(drive), c).badge(Some("LOW 2")));
-        knob(ui, &mut m.filter, Knob::new("Filter", bipolar_filter_text(filt), c).bipolar().badge(Some("CFX 2")));
+        links.push((knob(ui, &mut m.volume, Knob::new("Volume", pct(vol), c).default(0.8)), "master.volume", "Master volume"));
+        links.push((knob(ui, &mut m.drive, Knob::new("Drive", pct(drive), c).badge(Some("LOW 2"))), "master.drive", "Master drive"));
+        links.push((knob(ui, &mut m.filter, Knob::new("Filter", bipolar_filter_text(filt), c).bipolar().badge(Some("CFX 2"))), "master.filter", "Master filter"));
         let drums = m.drums;
-        knob(ui, &mut m.drums, Knob::new("Drums", pct(drums), c).default(0.9).badge(Some("FADER 1")));
+        links.push((knob(ui, &mut m.drums, Knob::new("Drums", pct(drums), c).default(0.9).badge(Some("FADER 1"))), "master.drums", "Drums level"));
     });
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let synths = m.synths;
-        knob(ui, &mut m.synths, Knob::new("Synths", pct(synths), c).default(0.85).badge(Some("FADER 2")));
+        links.push((knob(ui, &mut m.synths, Knob::new("Synths", pct(synths), c).default(0.85).badge(Some("FADER 2"))), "master.synths", "Synths level"));
     });
     section(ui, "DELAY");
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let n = sound::DELAY_TIME_NAMES.len();
         let time_text = sound::DELAY_TIME_NAMES[sound::choice_index(m.delay_time, n)].to_string();
-        knob(ui, &mut m.delay_time, Knob::new("Time", time_text, c).steps(Some(n)).default(sound::ch(2, 6)));
+        links.push((knob(ui, &mut m.delay_time, Knob::new("Time", time_text, c).steps(Some(n)).default(sound::ch(2, 6))), "master.delay_time", "Delay time"));
         let (fb, tone, lvl) = (m.delay_feedback, m.delay_tone, m.delay_level);
-        knob(ui, &mut m.delay_feedback, Knob::new("Feedback", pct(fb), c).default(0.45));
-        knob(ui, &mut m.delay_tone, Knob::new("Tone", pct(tone), c).default(0.55));
-        knob(ui, &mut m.delay_level, Knob::new("Level", pct(lvl), c).default(0.6).badge(Some("HI 2")));
+        links.push((knob(ui, &mut m.delay_feedback, Knob::new("Feedback", pct(fb), c).default(0.45)), "master.delay_feedback", "Delay feedback"));
+        links.push((knob(ui, &mut m.delay_tone, Knob::new("Tone", pct(tone), c).default(0.55)), "master.delay_tone", "Delay tone"));
+        links.push((knob(ui, &mut m.delay_level, Knob::new("Level", pct(lvl), c).default(0.6).badge(Some("HI 2"))), "master.delay_level", "Delay level"));
     });
     section(ui, "REVERB");
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let (size, damp, lvl) = (m.reverb_size, m.reverb_damp, m.reverb_level);
-        knob(ui, &mut m.reverb_size, Knob::new("Size", pct(size), c).default(0.6));
-        knob(ui, &mut m.reverb_damp, Knob::new("Damp", pct(damp), c).default(0.5));
-        knob(ui, &mut m.reverb_level, Knob::new("Level", pct(lvl), c).default(0.6).badge(Some("MID 2")));
+        links.push((knob(ui, &mut m.reverb_size, Knob::new("Size", pct(size), c).default(0.6)), "master.reverb_size", "Reverb size"));
+        links.push((knob(ui, &mut m.reverb_damp, Knob::new("Damp", pct(damp), c).default(0.5)), "master.reverb_damp", "Reverb damp"));
+        links.push((knob(ui, &mut m.reverb_level, Knob::new("Level", pct(lvl), c).default(0.6).badge(Some("MID 2"))), "master.reverb_level", "Reverb level"));
     });
+    for (resp, id, label) in links {
+        learn_menu(app, &resp, id, label, false);
+    }
 
     ui.add_space(8.0);
     if pill(ui, false, "What the DDJ-200 controls do", ACCENT, ui.available_width())
@@ -915,7 +1023,7 @@ fn wizard_view(app: &mut GrooveApp, ui: &mut egui::Ui) {
         let (i, n) = w.progress();
         Frame::new().fill(BG_CARD).corner_radius(14).inner_margin(Margin::same(20)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Set up your DDJ-200").size(26.0).strong());
+            ui.label(RichText::new(format!("Set up {}", w.profile.device.input_port)).size(26.0).strong());
             ui.label(
                 RichText::new(
                     "The app learns what each control sends. Do what each step says; it moves on by itself. \
@@ -927,7 +1035,7 @@ fn wizard_view(app: &mut GrooveApp, ui: &mut egui::Ui) {
             ui.add(egui::ProgressBar::new(i as f32 / n.max(1) as f32).fill(ACCENT).text(format!("{i} of {n}")));
             ui.add_space(24.0);
             if !connected {
-                ui.label(RichText::new("Waiting for the DDJ-200. Plug it in with the USB cable.").size(18.0).color(AMBER));
+                ui.label(RichText::new("Waiting for the controller. Plug it in, or choose it in the status bar.").size(18.0).color(AMBER));
                 ui.add_space(8.0);
             }
             if let Some(spec) = w.current() {
@@ -951,7 +1059,24 @@ fn wizard_view(app: &mut GrooveApp, ui: &mut egui::Ui) {
                     if ui.button("Cancel").clicked() {
                         action = Some(WizardAction::Cancel);
                     }
+                    if w.mapped_count() > 0
+                        && pill(ui, false, "Finish now", GREEN, 110.0)
+                            .on_hover_text("Save what's learned so far. Link anything else later: right-click a knob or button.")
+                            .clicked()
+                    {
+                        action = Some(WizardAction::Finish);
+                    }
                 });
+                if w.generic {
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(
+                            "Small controller? Set up what you have, then press Finish now. \
+                             Any knob or button in the app can be linked later: right-click it.",
+                        )
+                        .color(TEXT_DIM),
+                    );
+                }
             } else {
                 ui.label(RichText::new("All done!").size(34.0).strong().color(GREEN));
                 ui.label(format!("{} controls learned.", w.mapped_count()));

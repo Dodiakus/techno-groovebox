@@ -22,6 +22,10 @@ pub struct Snapshot {
     pub knob: Option<usize>,
     /// `TG_SNAPSHOT_MANUAL=<0-4>`: open the manual on that page.
     pub manual: Option<usize>,
+    /// `TG_SNAPSHOT_LEARN=1`: show the "link a control" banner.
+    pub learn: bool,
+    /// `TG_SNAPSHOT_SIZE=<w>x<h>`: window size in points.
+    size: Option<egui::Vec2>,
 }
 
 impl Snapshot {
@@ -31,12 +35,33 @@ impl Snapshot {
         let play = std::env::var("TG_SNAPSHOT_PLAY").is_ok_and(|v| v == "1");
         let knob = std::env::var("TG_SNAPSHOT_KNOB").ok().and_then(|t| t.parse().ok());
         let manual = std::env::var("TG_SNAPSHOT_MANUAL").ok().and_then(|t| t.parse().ok());
-        Some(Self { path, frames: 0, requested: false, done: Arc::new(AtomicBool::new(false)), track, play, knob, manual })
+        let learn = std::env::var("TG_SNAPSHOT_LEARN").is_ok_and(|v| v == "1");
+        let size = std::env::var("TG_SNAPSHOT_SIZE").ok().and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some(egui::vec2(w.parse().ok()?, h.parse().ok()?))
+        });
+        Some(Self {
+            path,
+            frames: 0,
+            requested: false,
+            done: Arc::new(AtomicBool::new(false)),
+            track,
+            play,
+            knob,
+            manual,
+            learn,
+            size,
+        })
     }
 
     /// Call once per frame.
     pub fn tick(&mut self, ctx: &egui::Context) {
         self.frames += 1;
+        if self.frames == 1
+            && let Some(size) = self.size
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        }
         if self.frames == 40 && !self.requested {
             self.requested = true;
             let path = self.path.clone();

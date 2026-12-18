@@ -53,6 +53,16 @@ pub struct DeviceInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_port: Option<String>,
     pub captured_with: String,
+    /// Send button / pad lights back to the controller. None = on for Pioneer DDJ, off otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lights: Option<bool>,
+}
+
+impl DeviceInfo {
+    /// Whether to send lights to this controller.
+    pub fn lights_on(&self) -> bool {
+        self.lights.unwrap_or_else(|| self.input_port.to_lowercase().contains("ddj"))
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -146,7 +156,8 @@ impl Profile {
                 name: name.to_string(),
                 input_port: String::new(),
                 output_port: None,
-                captured_with: format!("ddj-probe {}", env!("CARGO_PKG_VERSION")),
+                captured_with: format!("techno-groovebox {}", env!("CARGO_PKG_VERSION")),
+                lights: None,
             },
             controls: Vec::new(),
         }
@@ -160,7 +171,7 @@ impl Profile {
 
     pub fn save(&self, path: &Path) -> Result<()> {
         let mut text = String::from(
-            "# DDJ-200 controller profile written by ddj-probe (Phase 0 hardware test).\n\
+            "# Controller setup written by Techno Groovebox (or the ddj-probe tool).\n\
              # kind: button | absolute | absolute14 | relative | unknown | skipped\n\n",
         );
         text.push_str(&toml::to_string_pretty(self)?);

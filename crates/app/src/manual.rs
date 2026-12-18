@@ -209,9 +209,10 @@ fn start_page(ui: &mut egui::Ui) {
     step_card(
         ui,
         1,
-        "Plug in the DDJ-200 and set it up once",
-        "Connect it with the USB cable. Click \"Set up controller\" (yellow bar or status bar) and do what each \
-         step says: press, turn or slide. It takes about two minutes and the app remembers it.",
+        "Plug in your controller and set it up once",
+        "Connect the DDJ-200 (or any MIDI controller) with its USB cable. Click \"Set up controller\" (yellow bar \
+         or status bar) and do what each step says: press, turn or slide. It takes a few minutes and the app \
+         remembers it.",
     );
     step_card(
         ui,
@@ -328,11 +329,40 @@ fn sound_page(ui: &mut egui::Ui) {
 fn tips_page(ui: &mut egui::Ui) {
     h1(ui, "Tips & fixes");
     h2(ui, "The controller does nothing");
-    item(ui, "Check the status bar:", "it should say \"DDJ-200 connected\". If not, check the USB cable.");
+    item(ui, "Check the status bar:", "it should say \"... connected\". If not, check the USB cable.");
     item(ui, "Close other DJ apps:", "rekordbox, Serato or Mixxx can hold the controller.");
     item(ui, "One copy at a time:", "only one Techno Groovebox window can use the controller.");
-    item(ui, "Set up controller again:", "status bar button. Takes two minutes.");
+    item(ui, "Set up controller again:", "status bar button. Takes a few minutes.");
     item(ui, "MIDI monitor:", "status bar. Move a control and see what arrives and what it did.");
+
+    h2(ui, "Other controllers");
+    item(
+        ui,
+        "Pick your device:",
+        "click the controller name in the status bar and choose it. \"Automatic\" finds a Pioneer DDJ.",
+    );
+    item(
+        ui,
+        "Set it up:",
+        "Set up controller asks for plain roles (step pads, play, encoders, knobs). Skip what it doesn't \
+         have, or press Finish now.",
+    );
+    item(
+        ui,
+        "Link anything:",
+        "right-click any knob, slider or button in the app, choose Learn from controller, then move a \
+         control. Right-click again to forget the link.",
+    );
+    item(
+        ui,
+        "Each controller keeps its own setup:",
+        "switch devices in the status bar and the app loads the right one.",
+    );
+    item(
+        ui,
+        "Lights:",
+        "the pad lights are on for Pioneer controllers. Switch them in the status bar menu.",
+    );
 
     h2(ui, "No sound");
     item(ui, "Restart audio:", "if the status bar shows \"No sound\", click Restart audio.");

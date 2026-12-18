@@ -1,8 +1,10 @@
-//! "Set up controller" screen: learns what every DDJ-200 control sends.
+//! "Set up controller" screen: learns what every control sends. Pioneer DDJ
+//! controllers get the DDJ-200 layout; any other controller gets plain roles
+//! ("Step pad 1", "Play / stop button", ...).
 
 use std::time::{Duration, Instant};
 
-use controller::{Control, Kind, Profile, Spec, classify, ddj200_specs};
+use controller::{Control, Kind, Profile, Spec, classify, ddj200_specs, generic_specs};
 use midi_io::MidiMessage;
 
 pub struct Wizard {
@@ -14,16 +16,24 @@ pub struct Wizard {
     released: bool,
     ignore_until: Instant,
     pub last_result: Option<String>,
+    /// Plain role names for a non-Pioneer controller.
+    pub generic: bool,
 }
 
 impl Wizard {
     pub fn new(port_name: &str) -> Self {
-        // SHIFT combinations aren't needed by the app.
-        let specs = ddj200_specs().into_iter().filter(|s| !s.id.contains(".shift_")).collect();
-        let mut profile = Profile::new("Pioneer DDJ-200");
+        let generic = !port_name.to_lowercase().contains("ddj");
+        let (specs, name) = if generic {
+            (generic_specs(), port_name.to_string())
+        } else {
+            // SHIFT combinations aren't needed by the app.
+            (ddj200_specs().into_iter().filter(|s| !s.id.contains(".shift_")).collect(), format!("Pioneer {port_name}"))
+        };
+        let mut profile = Profile::new(&name);
         profile.device.input_port = port_name.to_string();
         Self {
             specs,
+            generic,
             index: 0,
             profile,
             msgs: Vec::new(),
@@ -164,7 +174,24 @@ mod tests {
 
     #[test]
     fn shift_combinations_are_left_out() {
-        let w = Wizard::new("x");
+        let w = Wizard::new("DDJ-200");
+        assert!(!w.generic);
         assert_eq!(w.progress().1, 47);
+    }
+
+    #[test]
+    fn other_controllers_get_plain_roles() {
+        let mut w = Wizard::new("MPD218");
+        assert!(w.generic);
+        assert_eq!(w.profile.device.input_port, "MPD218");
+        assert_eq!(w.current().unwrap().label, "Step pad 1");
+        // A pad sending note 36 becomes step 1.
+        let t0 = Instant::now() + Duration::from_secs(1);
+        w.feed_at(&[0x99, 36, 100], t0);
+        w.feed_at(&[0x89, 36, 0], t0 + Duration::from_millis(60));
+        w.tick_at(t0 + Duration::from_millis(500));
+        let c = w.profile.controls.iter().find(|c| c.id == "deck1.pad1").unwrap();
+        assert_eq!(c.kind, Kind::Button);
+        assert_eq!(w.current().unwrap().label, "Step pad 2");
     }
 }

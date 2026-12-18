@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!-- Source of docs/images/hero.png (1600x900). Rendered by docs/art/render.sh. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Techno Groovebox hero</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; background: #0B0C10; }
+  body {
+    font-family: 'Segoe UI Variable Display', 'Segoe UI', Inter, Arial, sans-serif;
+    color: #E6E8EF;
+    position: relative;
+    background:
+      radial-gradient(900px 600px at 88% 8%, rgba(46, 230, 197, .16), transparent 70%),
+      radial-gradient(800px 700px at 0% 100%, rgba(170, 110, 255, .26), transparent 70%),
+      radial-gradient(600px 400px at 55% 110%, rgba(255, 92, 200, .14), transparent 70%),
+      #0B0C10;
+  }
+  body::before {
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .copy { position: absolute; left: 96px; top: 150px; width: 470px; z-index: 2; }
+  .eyebrow {
+    display: inline-block; padding: 6px 16px; border-radius: 999px;
+    border: 1px solid rgba(46, 230, 197, .45); background: rgba(46, 230, 197, .08);
+    color: #2EE6C5; font-size: 13px; font-weight: 600; letter-spacing: 2px;
+  }
+  h1 { margin-top: 26px; font-size: 56px; line-height: 1.06; font-weight: 750; letter-spacing: -.5px; color: #fff; }
+  h1 .accent { color: #2EE6C5; }
+  .lead { margin-top: 22px; font-size: 20px; line-height: 1.5; color: #A9AEBC; }
+  ul { list-style: none; margin-top: 30px; padding: 0; display: grid; gap: 14px; }
+  li { display: flex; align-items: center; gap: 14px; font-size: 18px; color: #E6E8EF; }
+  li i { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+  .shot {
+    position: absolute; left: 640px; top: 96px; width: 1240px; z-index: 1;
+    transform: perspective(2200px) rotateY(-16deg) rotateX(5deg) rotateZ(.6deg);
+    transform-origin: left center;
+  }
+  .shot img {
+    display: block; width: 100%; border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    box-shadow: 0 50px 120px rgba(0, 0, 0, .65), 0 0 0 1px rgba(0, 0, 0, .6);
+  }
+  .shot::after {
+    content: ""; position: absolute; inset: 0; border-radius: 16px;
+    background: linear-gradient(120deg, rgba(255, 255, 255, .07), transparent 40%);
+    pointer-events: none;
+  }
+  .glow {
+    position: absolute; left: 760px; top: 220px; width: 760px; height: 520px; z-index: 0;
+    background: radial-gradient(closest-side, rgba(170, 110, 255, .35), transparent);
+    filter: blur(40px);
+  }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="copy">
+    <span class="eyebrow">FREE &amp; OPEN SOURCE</span>
+    <h1>Your DJ controller,<br><span class="accent">now a techno studio.</span></h1>
+    <p class="lead">Program beats on the pads, shape every sound with the jog wheel, and play it live.</p>
+    <ul>
+      <li><i style="color:#FF6940;background:#FF6940"></i>8-track step sequencer, patterns A&nbsp;/&nbsp;B</li>
+      <li><i style="color:#66D9FF;background:#66D9FF"></i>6 synth engines, 32 presets, delay &amp; reverb</li>
+      <li><i style="color:#AA6EFF;background:#AA6EFF"></i>Made for the Pioneer DDJ-200</li>
+      <li><i style="color:#84E678;background:#84E678"></i>Works with any MIDI controller</li>
+    </ul>
+  </div>
+  <div class="shot"><img src="../images/screenshot-main.png" alt=""></div>
+</body>
+</html>
